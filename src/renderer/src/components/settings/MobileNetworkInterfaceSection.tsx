@@ -1,12 +1,16 @@
+import { useState } from 'react'
 import { ExternalLink, Loader2, QrCode, RefreshCw, Wifi } from 'lucide-react'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '../ui/accordion'
 import { Button } from '../ui/button'
+import { Input } from '../ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import type { MobileNetworkInterface } from './mobile-network-interface-selection'
+import { CUSTOM_ADDRESS_SENTINEL } from './mobile-network-interface-selection'
 import { translate } from '@/i18n/i18n'
 
 const TAILSCALE_DOWNLOAD_URL = 'https://tailscale.com/download'
+const CUSTOM_ADDRESS_VALUE = CUSTOM_ADDRESS_SENTINEL
 
 type MobileNetworkInterfaceSectionProps = {
   networkInterfaces: MobileNetworkInterface[]
@@ -23,6 +27,16 @@ function formatInterfaceLabel(iface: MobileNetworkInterface): string {
   return `${iface.address} (${iface.name})`
 }
 
+function isCustomAddress(
+  address: string | undefined,
+  interfaces: MobileNetworkInterface[]
+): boolean {
+  if (!address) {
+    return false
+  }
+  return !interfaces.some((iface) => iface.address === address)
+}
+
 export function MobileNetworkInterfaceSection({
   networkInterfaces,
   selectedAddress,
@@ -33,6 +47,45 @@ export function MobileNetworkInterfaceSection({
   hasQrCode,
   onGenerateQr
 }: MobileNetworkInterfaceSectionProps): React.JSX.Element {
+  const showCustomInput = isCustomAddress(selectedAddress, networkInterfaces)
+  const [customInputValue, setCustomInputValue] = useState(
+    showCustomInput ? (selectedAddress ?? '') : ''
+  )
+
+  const selectValue = showCustomInput ? CUSTOM_ADDRESS_VALUE : selectedAddress
+
+  function handleSelectChange(value: string) {
+    if (value === CUSTOM_ADDRESS_VALUE) {
+      // Keep whatever was typed before, or default empty
+      if (customInputValue) {
+        onSelectedAddressChange(customInputValue)
+      } else {
+        // Signal custom mode without a valid address yet — pass empty to parent
+        // so Generate QR stays disabled until user types something
+        setCustomInputValue('')
+        // Use a sentinel that is not a real address to show the input
+        onSelectedAddressChange(CUSTOM_ADDRESS_VALUE)
+      }
+    } else {
+      onSelectedAddressChange(value)
+    }
+  }
+
+  function handleCustomInputChange(value: string) {
+    setCustomInputValue(value)
+    if (value) {
+      onSelectedAddressChange(value)
+    } else {
+      onSelectedAddressChange(CUSTOM_ADDRESS_VALUE)
+    }
+  }
+
+  // Effective address for disabling Generate QR: custom mode with no valid input is not ready
+  const hasValidAddress =
+    selectedAddress !== undefined &&
+    selectedAddress !== CUSTOM_ADDRESS_VALUE &&
+    selectedAddress !== ''
+
   return (
     <div className="rounded-lg border border-border/60 p-4">
       <div className="mb-3 flex items-center gap-2">
@@ -52,7 +105,7 @@ export function MobileNetworkInterfaceSection({
       </p>
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-3">
-          <Select value={selectedAddress} onValueChange={onSelectedAddressChange}>
+          <Select value={selectValue} onValueChange={handleSelectChange}>
             <SelectTrigger size="sm" className="min-w-[220px]">
               <SelectValue
                 placeholder={translate(
@@ -67,6 +120,12 @@ export function MobileNetworkInterfaceSection({
                   {formatInterfaceLabel(iface)}
                 </SelectItem>
               ))}
+              <SelectItem value={CUSTOM_ADDRESS_VALUE}>
+                {translate(
+                  'auto.components.settings.MobileNetworkInterfaceSection.custom_address',
+                  'Custom address…'
+                )}
+              </SelectItem>
             </SelectContent>
           </Select>
           {/* Why: VPN/tailnet interfaces can appear after this pane mounts.
@@ -96,9 +155,18 @@ export function MobileNetworkInterfaceSection({
             </TooltipContent>
           </Tooltip>
         </div>
+        {showCustomInput && (
+          <Input
+            placeholder="e.g. 43.136.88.151 or example.com"
+            value={customInputValue}
+            onChange={(e) => handleCustomInputChange(e.target.value)}
+            className="max-w-[300px] font-mono text-xs"
+            autoFocus
+          />
+        )}
         <Button
           onClick={onGenerateQr}
-          disabled={loading || !selectedAddress}
+          disabled={loading || !hasValidAddress}
           size="sm"
           className="gap-1.5"
         >

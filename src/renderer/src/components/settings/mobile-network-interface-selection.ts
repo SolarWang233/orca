@@ -5,6 +5,8 @@ export type MobileNetworkInterface = {
   address: string
 }
 
+const CUSTOM_ADDRESS_SENTINEL = '__custom__'
+
 export function selectRefreshedNetworkAddress(
   currentAddress: string | undefined,
   interfaces: readonly MobileNetworkInterface[]
@@ -12,7 +14,13 @@ export function selectRefreshedNetworkAddress(
   if (interfaces.length === 0) {
     return undefined
   }
-  if (currentAddress && interfaces.some((iface) => iface.address === currentAddress)) {
+  if (currentAddress) {
+    // Always preserve addresses not in the interface list — either a custom address
+    // the user typed, or the sentinel value marking custom-input mode
+    if (!interfaces.some((iface) => iface.address === currentAddress)) {
+      return currentAddress
+    }
+    // Still in the list — keep it
     return currentAddress
   }
   return (
@@ -20,3 +28,5 @@ export function selectRefreshedNetworkAddress(
     interfaces[0]!.address
   )
 }
+
+export { CUSTOM_ADDRESS_SENTINEL }
